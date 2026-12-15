@@ -19,6 +19,11 @@
 **Goal:** Establish the full-stack monorepo (`frontend/`, `backend/`, `shared/`), centralized client configuration for pending business values, and shared validation/formatting rules used identically by client and server.
 **Depends on:** Nothing (first phase)
 **Requirements:** `ARCH-01`, `ARCH-02`, `ARCH-03`
+**Plans:** 3 plans
+Plans:
+- [ ] `01-01-PLAN.md` — Monorepo scaffolding (`shared/`, `backend/`, `frontend/`), tracer slice, ESLint (`jsx-a11y`), Tailwind CSS, and Vitest
+- [ ] `01-02-PLAN.md` — Centralized client configuration (`ClientConfig`) and environment hydration (`ARCH-02`)
+- [ ] `01-03-PLAN.md` — Shared PRD Section 7 validation & Indian formatting module with Vitest suite (`ARCH-03`)
 **Success Criteria** (what must be TRUE):
   1. `frontend/` (React 18 + TS + Vite + React Router) and `backend/` (Node.js + Express + TS) build, lint, and run cleanly in dev mode.
   2. All client-pending values (phone, WhatsApp, callback wording, working hours, policy versions, consent text, disclaimers) live in one centralized config/env module with zero `[VERIFY]` placeholders.
@@ -70,7 +75,7 @@
 
 | Phase | Plans Complete | Status | Completed |
 |---|---|---|---|
-| 1. Project Scaffolding, Shared Validation & Config Architecture | 0/0 | Not started | - |
+| 1. Project Scaffolding, Shared Validation & Config Architecture | 0/3 | Planned | - |
 | 2. Backend API, Database & Provider Adapters | 0/0 | Not started | - |
 | 3. Landing Page UI, Eligibility Form & OTP Flow | 0/0 | Not started | - |
 | 4. Thank You Page, Contact Actions & Conversion Tracking | 0/0 | Not started | - |

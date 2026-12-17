@@ -73,9 +73,9 @@ export const DEFAULT_CLIENT_CONFIG: ClientConfig = {
   contact: {
     officialPhoneDisplay: "+91 98000 00000",
     officialPhoneE164: "+919800000000",
-    whatsappNumberDigits: "919800000000",
+    whatsappNumberDigits: "919404684685",
     whatsappPrefilledMessage:
-      "Hi, I recently submitted a personal loan enquiry and would like to connect with an advisor.",
+      "Hi DFS, I am interested in taking a loan. How can I get more details about it?",
   },
   thankYou: {
     callbackCommitmentText:

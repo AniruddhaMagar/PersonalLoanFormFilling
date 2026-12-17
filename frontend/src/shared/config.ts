@@ -11,8 +11,8 @@ export const clientConfig = {
 
   // --- Contact (configurable via env; defaults allow UI preview) ---
   phone: import.meta.env.VITE_CONTACT_PHONE || "+919800000000",
-  whatsappNumber: import.meta.env.VITE_WHATSAPP_NUMBER || "919800000000",
-  whatsappMessage: "Hi Dynamic Financial Services, I am interested in a personal loan.",
+  whatsappNumber: import.meta.env.VITE_WHATSAPP_NUMBER || "919404684685",
+  whatsappMessage: "Hi DFS, I am interested in taking a loan. How can I get more details about it?",
   workingHours: null,
 
   // --- Policy links ---

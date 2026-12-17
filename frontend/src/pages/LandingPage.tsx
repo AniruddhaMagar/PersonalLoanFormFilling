@@ -11,9 +11,9 @@ import { DocumentsChecklist } from "@/components/DocumentsChecklist";
 export const LandingPage = () => {
   const navigate = useNavigate();
 
-  const handleSubmitSuccess = (firstName: string) => {
-    // No PII in URL — pass first name via route state to /thank-you
-    navigate("/thank-you", { state: { firstName } });
+  const handleSubmitSuccess = (firstName: string, confirmationToken: string) => {
+    // No PII in URL — pass confirmation token via route state (and sessionStorage)
+    navigate("/thank-you", { state: { firstName, confirmationToken } });
   };
 
   const scrollToForm = () => {

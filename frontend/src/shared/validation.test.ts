@@ -4,7 +4,6 @@ import {
   formatIndianDigits,
   loanFormSchema,
   maskMobile,
-  otpSchema,
   parseIndianDigits,
 } from "./validation";
 
@@ -19,11 +18,6 @@ describe("shared/validation", () => {
 
   it("masks +91 mobile numbers", () => {
     expect(maskMobile("+919876543210")).toBe("+91 98765*****");
-  });
-
-  it("validates 6-digit OTP", () => {
-    expect(otpSchema.safeParse("123456").success).toBe(true);
-    expect(otpSchema.safeParse("12345").success).toBe(false);
   });
 
   it("validates a complete loan form payload", () => {

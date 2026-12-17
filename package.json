@@ -1,0 +1,27 @@
+{
+  "name": "personal-loan-lead-gen",
+  "private": true,
+  "version": "1.0.0",
+  "description": "Dynamic Financial Services — Personal Loan Enquiry backend + Turnstile (OTP removed)",
+  "workspaces": ["shared", "backend", "frontend"],
+  "scripts": {
+    "build": "npm run build --workspaces --if-present",
+    "lint": "eslint .",
+    "test": "npm run test --workspaces --if-present",
+    "typecheck": "tsc -b",
+    "dev:backend": "npm run dev --workspace=backend",
+    "dev:frontend": "npm run dev --workspace=frontend"
+  },
+  "devDependencies": {
+    "eslint": "^9.24.0",
+    "@eslint/js": "^9.24.0",
+    "typescript-eslint": "^8.32.0",
+    "eslint-plugin-jsx-a11y": "^6.10.2",
+    "globals": "^16.1.0",
+    "jsdom": "^25.0.1",
+    "typescript": "~5.8.0"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}

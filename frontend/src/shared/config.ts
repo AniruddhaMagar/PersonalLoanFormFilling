@@ -22,18 +22,13 @@ export const clientConfig = {
   // --- Consent (exact text per PRD FR-010 / AC-027) ---
   consentText:
     "I agree to be contacted by Dynamic Financial Services by call, SMS, WhatsApp and email, and accept the Privacy Policy and Terms.",
+  consentVersion: "v1.0",
 
   // --- Income / loan limits (PRD FR-008 / AC-022) ---
   incomeMin: 1,                // > 0 per FR-008 / AC-021
   incomeMax: 50_00_000,        // ₹50,00,000 maximum
   loanMin: 50_000,
   loanMax: 50_00_000,
-
-  // --- OTP (FORM-02; recommended defaults pending client approval) ---
-  otpLength: 6,
-  otpExpiryMinutes: 5,
-  resendCooldownSeconds: 30,
-  maxWrongAttempts: 5,
 
   // --- Routes ---
   routes: {

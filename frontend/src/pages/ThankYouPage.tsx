@@ -1,22 +1,62 @@
-import { type FC } from "react";
+import { useEffect, useState, type FC } from "react";
 import { ArrowLeft, Check, FileText } from "lucide-react";
 import { Link, useLocation } from "react-router-dom";
 import { Header } from "@/components/Header";
 import { Footer } from "@/components/Footer";
 import { ContactActions } from "@/components/ContactActions";
 
-interface ThankYouPageProps {
-  firstName?: string;
+const API_BASE = (import.meta.env.VITE_API_BASE_URL ?? "").replace(/\/$/, "");
+
+interface ConfirmationData {
+  firstName: string;
+  transactionId: string;
 }
 
-interface LocationState {
-  firstName?: string;
-}
-
-export const ThankYouPage: FC<ThankYouPageProps> = ({ firstName: propFirstName }) => {
+export const ThankYouPage: FC = () => {
   const location = useLocation();
-  const state = location.state as LocationState | null;
-  const firstName = (propFirstName ?? state?.firstName)?.trim();
+  const [firstName, setFirstName] = useState<string>("");
+  const [transactionId, setTransactionId] = useState<string>("");
+  const [loading, setLoading] = useState(true);
+  const [invalid, setInvalid] = useState(false);
+
+  // Route-state firstName (set before redirect) is not used; the confirmation
+  // token lives in sessionStorage and is looked up server-side so no PII or
+  // secrets travel in the URL.
+  const confirmationToken =
+    sessionStorage.getItem("pl_confirmation_token") ??
+    (location.state as { confirmationToken?: string } | undefined)?.confirmationToken;
+
+  useEffect(() => {
+    if (!confirmationToken) {
+      setInvalid(true);
+      setLoading(false);
+      return;
+    }
+
+    const fetchConfirmation = async () => {
+      try {
+        const response = await fetch(`${API_BASE}/api/v1/leads/confirmation`, {
+          headers: {
+            "X-Confirmation-Token": confirmationToken,
+          },
+        });
+        if (response.ok) {
+          const data: ConfirmationData = await response.json();
+          setFirstName(data.firstName);
+          setTransactionId(data.transactionId);
+        } else {
+          setInvalid(true);
+        }
+      } catch {
+        setInvalid(true);
+      } finally {
+        setLoading(false);
+      }
+    };
+
+    void fetchConfirmation();
+  }, [confirmationToken]);
+
   const hasConfirmedEnquiry = Boolean(firstName);
 
   return (
@@ -24,7 +64,43 @@ export const ThankYouPage: FC<ThankYouPageProps> = ({ firstName: propFirstName }
       <Header minimal />
 
       <main className="flex-1 flex flex-col items-center justify-center px-4 sm:px-6 py-12 sm:py-16">
-        {hasConfirmedEnquiry ? (
+        {loading ? (
+          <div className="w-full max-w-md space-y-6 text-center">
+            <div className="rounded-2xl border border-slate-200/90 bg-white px-6 py-8 sm:px-8 sm:py-10 shadow-card-lg space-y-3">
+              <p className="text-[11px] font-semibold tracking-[0.14em] uppercase text-brand-navy">
+                PERSONAL LOAN ENQUIRY
+              </p>
+              <h1 className="text-2xl sm:text-3xl font-extrabold text-brand-navy tracking-tight">
+                Confirming your enquiry…
+              </h1>
+            </div>
+          </div>
+        ) : invalid ? (
+          <div className="w-full max-w-md space-y-6 text-center">
+            <div className="rounded-2xl border border-slate-200/90 bg-white px-6 py-8 sm:px-8 sm:py-10 shadow-card-lg space-y-3">
+              <p className="text-[11px] font-semibold tracking-[0.14em] uppercase text-brand-navy">
+                PERSONAL LOAN ENQUIRY
+              </p>
+              <h1 className="text-2xl sm:text-3xl font-extrabold text-brand-navy tracking-tight">
+                Enquiry not confirmed
+              </h1>
+              <p className="text-sm text-slate-600 leading-relaxed">
+                We could not confirm this enquiry. Return to the personal loan
+                page to submit a new enquiry.
+              </p>
+            </div>
+
+            <p>
+              <Link
+                to="/"
+                className="inline-flex items-center gap-1.5 text-xs sm:text-sm font-semibold text-brand-navy hover:text-brand-primary transition-colors"
+              >
+                <ArrowLeft className="w-3.5 h-3.5" />
+                Back to personal loans
+              </Link>
+            </p>
+          </div>
+        ) : hasConfirmedEnquiry ? (
           <div className="w-full max-w-xl space-y-6 text-center">
             <div className="rounded-2xl border border-slate-200/90 bg-white px-6 py-8 sm:px-10 sm:py-10 shadow-card-lg space-y-6">
               <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-brand-surface">
@@ -79,6 +155,12 @@ export const ThankYouPage: FC<ThankYouPageProps> = ({ firstName: propFirstName }
                 Back to personal loans
               </Link>
             </p>
+
+            {transactionId && (
+              <p className="text-[11px] text-slate-400">
+                Reference: {transactionId}
+              </p>
+            )}
           </div>
         ) : (
           <div className="w-full max-w-md space-y-6 text-center">

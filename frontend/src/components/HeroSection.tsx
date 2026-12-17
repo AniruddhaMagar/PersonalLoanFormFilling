@@ -4,7 +4,7 @@ import coinIllustration from "@/assets/coin.png";
 import { EnquiryForm } from "./EnquiryForm";
 
 interface HeroSectionProps {
-  onSubmitSuccess: (firstName: string) => void;
+  onSubmitSuccess: (firstName: string, confirmationToken: string) => void;
   onScrollToForm: () => void;
 }
 

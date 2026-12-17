@@ -1,29 +1,42 @@
-import { useEffect, useState, type FC } from "react";
-import { useForm } from "react-hook-form";
-import { zodResolver } from "@hookform/resolvers/zod";
-import {
-  AlertCircle,
-  ArrowRight,
-  Loader2,
-  Lock,
-  ShieldCheck,
-} from "lucide-react";
+import { type FC, useEffect, useState } from "react";
+import { FormProvider, useForm } from "react-hook-form";
+import { AlertCircle, ArrowRight, Loader2, Lock, ShieldCheck } from "lucide-react";
+import { clientConfig } from "@/shared/config";
 import { loanFormSchema, type LoanFormValues } from "@/shared/validation";
+import { zodResolver } from "@hookform/resolvers/zod";
 import { Field } from "@/components/ui/Field";
 import { EmploymentToggle } from "./EmploymentToggle";
-import { MobileOtpField } from "./MobileOtpField";
+import { MobileField } from "./MobileField";
+import { TurnstileField } from "./TurnstileField";
 import { ConsentCheckbox } from "./ConsentCheckbox";
 import { IncomeInput } from "./IncomeInput";
 import { CityInput } from "./CityInput";
 
+const API_BASE = (import.meta.env.VITE_API_BASE_URL ?? "").replace(/\/$/, "");
+
 interface EnquiryFormProps {
-  onSubmitSuccess: (firstName: string) => void;
+  onSubmitSuccess: (firstName: string, confirmationToken: string) => void;
+}
+
+function readAttribution() {
+  if (typeof window === "undefined") return {};
+  const params = new URLSearchParams(window.location.search);
+  return {
+    utmSource: params.get("utm_source") ?? undefined,
+    utmMedium: params.get("utm_medium") ?? undefined,
+    utmCampaign: params.get("utm_campaign") ?? undefined,
+    utmTerm: params.get("utm_term") ?? undefined,
+    utmContent: params.get("utm_content") ?? undefined,
+    clickId: params.get("gclid") ?? params.get("fbclid") ?? undefined,
+  };
 }
 
 export const EnquiryForm: FC<EnquiryFormProps> = ({ onSubmitSuccess }) => {
-  const [isOtpVerified, setIsOtpVerified] = useState(false);
-  const [otpRequiredError, setOtpRequiredError] = useState<string | undefined>();
+  const [turnstileToken, setTurnstileToken] = useState<string | null>(null);
+  const [turnstileError, setTurnstileError] = useState<string | undefined>();
+  const [turnstileResetSignal, setTurnstileResetSignal] = useState(0);
   const [submitFailed, setSubmitFailed] = useState(false);
+  const [submissionError, setSubmissionError] = useState<string | undefined>();
   const [isOffline, setIsOffline] = useState(
     typeof navigator !== "undefined" ? !navigator.onLine : false
   );
@@ -39,13 +52,7 @@ export const EnquiryForm: FC<EnquiryFormProps> = ({ onSubmitSuccess }) => {
     };
   }, []);
 
-  const {
-    register,
-    handleSubmit,
-    watch,
-    setValue,
-    formState: { errors, isSubmitting },
-  } = useForm<LoanFormValues>({
+  const methods = useForm<LoanFormValues>({
     resolver: zodResolver(loanFormSchema),
     defaultValues: {
       fullName: "",
@@ -57,28 +64,82 @@ export const EnquiryForm: FC<EnquiryFormProps> = ({ onSubmitSuccess }) => {
     },
   });
 
+  const {
+    register,
+    handleSubmit,
+    watch,
+    setValue,
+    formState: { errors, isSubmitting },
+  } = methods;
+
   const employmentType = watch("employmentType");
   const consent = watch("consent");
-  const mobile = watch("mobile");
 
   const onSubmit = async (data: LoanFormValues) => {
     if (isOffline) return;
 
-    if (!isOtpVerified) {
-      setOtpRequiredError("Please verify your mobile number with OTP.");
+    if (!turnstileToken) {
+      setTurnstileError("Please complete the verification above.");
       return;
     }
 
-    setOtpRequiredError(undefined);
+    setTurnstileError(undefined);
     setSubmitFailed(false);
+    setSubmissionError(undefined);
+
+    const idempotencyKey = crypto.randomUUID();
+    const normalizedEmploymentType =
+      data.employmentType === "self-employed" ? "self_employed" : "salaried";
 
     try {
-      await new Promise((r) => setTimeout(r, 800));
+      const response = await fetch(`${API_BASE}/api/v1/leads`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "Idempotency-Key": idempotencyKey,
+        },
+        body: JSON.stringify({
+          fullName: data.fullName,
+          mobile: data.mobile.startsWith("+91") ? data.mobile : `+91${data.mobile}`,
+          employmentType: normalizedEmploymentType,
+          netMonthlyIncome: data.netMonthlyIncome,
+          city: data.city,
+          consent: data.consent,
+          consentVersion: clientConfig.consentVersion,
+          turnstileToken,
+          idempotencyKey,
+          ...readAttribution(),
+        }),
+      });
+
+      const result = await response.json();
+
+      if (!response.ok) {
+        setSubmissionError(
+          result?.message || "We couldn't submit your enquiry. Please try again."
+        );
+        setSubmitFailed(true);
+        setTurnstileToken(null);
+        setTurnstileResetSignal((n) => n + 1);
+        return;
+      }
+
+      if (result.confirmationToken) {
+        sessionStorage.setItem("pl_confirmation_token", result.confirmationToken);
+      }
       const firstName = data.fullName.trim().split(/\s+/)[0];
-      onSubmitSuccess(firstName);
+      onSubmitSuccess(firstName, result.confirmationToken ?? "");
     } catch {
+      setSubmissionError("We couldn't submit your enquiry. Please try again.");
       setSubmitFailed(true);
+      setTurnstileToken(null);
+      setTurnstileResetSignal((n) => n + 1);
     }
+  };
+
+  const handleToken = (token: string) => {
+    setTurnstileToken(token);
+    setTurnstileError(undefined);
   };
 
   return (
@@ -96,7 +157,7 @@ export const EnquiryForm: FC<EnquiryFormProps> = ({ onSubmitSuccess }) => {
         </p>
       </div>
 
-      {/* State 12: Offline banner */}
+      {/* State: Offline banner */}
       {isOffline && (
         <div
           role="alert"
@@ -110,8 +171,8 @@ export const EnquiryForm: FC<EnquiryFormProps> = ({ onSubmitSuccess }) => {
         </div>
       )}
 
-      {/* State 11: Couldn't submit banner */}
-      {submitFailed && !isOffline && (
+      {/* State: Submission failed banner */}
+      {submitFailed && !isOffline && submissionError && (
         <div
           role="alert"
           className="mb-4 rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-xs text-red-700 flex items-start gap-2"
@@ -119,12 +180,13 @@ export const EnquiryForm: FC<EnquiryFormProps> = ({ onSubmitSuccess }) => {
           <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
           <div>
             <p className="font-semibold">We couldn&rsquo;t submit your enquiry.</p>
-            <p>Your details are still here. Please try again.</p>
+            <p>{submissionError}</p>
           </div>
         </div>
       )}
 
-      <form onSubmit={handleSubmit(onSubmit)} className="space-y-4" noValidate>
+      <FormProvider {...methods}>
+        <form onSubmit={handleSubmit(onSubmit)} className="space-y-4" noValidate>
         <Field
           label="Full name"
           error={errors.fullName?.message}
@@ -134,18 +196,11 @@ export const EnquiryForm: FC<EnquiryFormProps> = ({ onSubmitSuccess }) => {
           {...register("fullName")}
         />
 
-        <MobileOtpField
-          mobile={mobile}
-          onMobileChange={(next) => {
-            setValue("mobile", next, { shouldValidate: false });
-            setOtpRequiredError(undefined);
-          }}
-          onVerifiedChange={(verified) => {
-            setIsOtpVerified(verified);
-            if (verified) setOtpRequiredError(undefined);
-          }}
-          otpStateError={errors.mobile?.message ?? otpRequiredError}
-        />
+        <MobileField error={errors.mobile?.message} />
+
+        {turnstileError && (
+          <p className="text-xs text-red-600">{turnstileError}</p>
+        )}
 
         <div className="space-y-1.5">
           <span className="block text-xs font-semibold text-brand-navy">
@@ -186,10 +241,19 @@ export const EnquiryForm: FC<EnquiryFormProps> = ({ onSubmitSuccess }) => {
           error={errors.consent?.message}
         />
 
+        <TurnstileField
+          resetSignal={turnstileResetSignal}
+          onToken={handleToken}
+          onError={(message) => {
+            setTurnstileToken(null);
+            setTurnstileError(message);
+          }}
+        />
+
         <div className="space-y-2 pt-1">
           <button
             type="submit"
-            disabled={isSubmitting || isOffline}
+            disabled={isSubmitting || isOffline || !turnstileToken}
             className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-brand-primary hover:bg-brand-primaryHover disabled:bg-slate-100 disabled:text-slate-500 disabled:border disabled:border-slate-200 py-3 px-4 text-sm font-semibold text-brand-navy transition-colors"
           >
             {isSubmitting ? (
@@ -203,6 +267,10 @@ export const EnquiryForm: FC<EnquiryFormProps> = ({ onSubmitSuccess }) => {
               <>
                 Try again <ArrowRight className="w-4 h-4" />
               </>
+            ) : !turnstileToken ? (
+              <>
+                Verify above <ArrowRight className="w-4 h-4" />
+              </>
             ) : (
               <>
                 Check Now <ArrowRight className="w-4 h-4" />
@@ -212,12 +280,13 @@ export const EnquiryForm: FC<EnquiryFormProps> = ({ onSubmitSuccess }) => {
 
           <p className="flex items-center justify-center gap-1.5 text-[11px] text-slate-500">
             <Lock className="w-3 h-3" />
-            {isOtpVerified
-              ? "Mobile number verified."
-              : "Mobile verification is required to submit."}
+            {turnstileToken
+              ? "Enquiry protected by Turnstile verification."
+              : "Turnstile verification is required to submit."}
           </p>
         </div>
-      </form>
+        </form>
+      </FormProvider>
     </div>
   );
 };

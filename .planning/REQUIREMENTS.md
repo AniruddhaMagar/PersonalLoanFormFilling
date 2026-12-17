@@ -8,18 +8,18 @@
 
 ### Architecture, Config & Shared Validation
 
-- [ ] **ARCH-01**: Monorepo structure with `frontend/` (React 18, TypeScript, Vite, React Router) and `backend/` (Node.js, Express, TypeScript) plus shared validation/types (`FE-001`, `TR-003`)
-- [ ] **ARCH-02**: Centralized client configuration (`FE-005`, `NFR-008`) isolating all pending/client-supplied values (phone, WhatsApp number/message, callback wording, working hours, policy links/versions, consent text, disclaimers) with safe public-facing defaults and zero `[VERIFY]` placeholders (`AC-039`)
-- [ ] **ARCH-03**: Shared validation & Indian formatting module (`FE-003`, Section 7) enforcing identical rules client- and server-side for Full Name, +91 Mobile, 6-digit OTP, Employment Type, Net Monthly Income (₹ Indian digit grouping), City, and Consent
+- [x] **ARCH-01**: Monorepo structure with `frontend/` (React 18, TypeScript, Vite, React Router), `backend/` (Node.js, Express, TypeScript), and `shared/` (`@pl/shared`)
+- [x] **ARCH-02**: Centralized client configuration (`FE-005`, `NFR-008`) isolating all pending/client-supplied values with safe defaults and zero `[VERIFY]` placeholders
+- [x] **ARCH-03**: Shared validation & Indian formatting module (`FE-003`, Section 7) enforcing identical rules client- and server-side for Full Name, +91 Mobile, Employment Type, Net Monthly Income (₹ Indian digit grouping), City, and Consent (SMS OTP retired)
 
 ### Backend API & Database
 
-- [ ] **API-01**: `POST /api/v1/otp/send` (`API-001`) validates +91 mobile, enforces per-number/IP rate limits & resend cooldown, hashes single-use 6-digit OTP (5-min expiry), dispatches via provider-agnostic SMS adapter, and never reveals lead existence or plain OTP
-- [ ] **API-02**: `POST /api/v1/otp/verify` (`API-002`) validates `otpRequestId`, mobile, and 6-digit OTP; enforces max 5 attempts; records verification timestamp; returns short-lived single-use `verificationToken` bound to the mobile number
-- [ ] **API-03**: `POST /api/v1/leads` (`API-003`) requires `Idempotency-Key` header, verifies `verificationToken` and `consent === true`, re-validates all fields server-side, persists lead + consent + attribution + status history atomically, triggers async lead delivery adapter, and returns `leadId`, `confirmationToken`, and `redirectUrl: "/thank-you"` (replaying original result on idempotent retry)
-- [ ] **API-04**: `GET /api/v1/leads/confirmation` (`API-004`) accepts `confirmationToken` via header/HTTP-only cookie (never URL query string) and returns only `{ firstName, transactionId }` or `401 INVALID_OR_EXPIRED_TOKEN`
-- [ ] **DATA-01**: Relational database schema (`leads`, `otp_verifications`, `consent_records`, `lead_attribution`, `lead_status_history`) with unique `idempotency_key` index and `(mobile_e164, created_at)` index (Section 10)
-- [ ] **DATA-02**: Provider-agnostic `OtpProvider` adapter and async `LeadDeliveryAdapter` with retry/backoff and failure logging so no accepted lead is lost (`TR-006`, `TR-007`, `NFR-005`)
+- [~] **API-01**: *(Retired)* `POST /api/v1/otp/send` — removed per client decision to eliminate SMS costs
+- [~] **API-02**: *(Retired)* `POST /api/v1/otp/verify` — replaced by Cloudflare Turnstile Siteverify
+- [x] **API-03**: `POST /api/v1/leads` requires `Idempotency-Key` header, verifies `turnstileToken` via Cloudflare Siteverify, re-validates all fields server-side, enforces rate limiting and duplicate-mobile protection, persists lead + consent + attribution + status history + delivery job atomically, and returns `leadId`, `confirmationToken`, and `redirectUrl: "/thank-you"`
+- [x] **API-04**: `GET /api/v1/leads/confirmation` accepts `X-Confirmation-Token` header (never URL query string) and returns only `{ firstName, transactionId }` or `401`
+- [x] **DATA-01**: Relational database schema (`leads`, `consent_records`, `lead_attribution`, `lead_status_history`, `lead_delivery_jobs`) with `verification_method = 'turnstile_captcha'` (never `mobile_verified = true`), hashed confirmation tokens, and unique `idempotency_key` index
+- [x] **DATA-02**: Official Google Sheets API adapter (`googleapis`) + persistent `lead_delivery_jobs` worker with exponential backoff, quota handling, duplicate-row prevention, and restart recovery (plus `MockSheetsAdapter` for tests)
 
 ### Landing Page & Enquiry Form
 

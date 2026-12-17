@@ -1,0 +1,53 @@
+# Logs
+logs
+*.log
+npm-de.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+lerna-debug.log*
+
+node_modules
+dist
+dist-ssr
+*.local
+
+# Editor directories and files
+.vscode/*
+!.vscode/extensions.json
+.idea
+.DS_Store
+*.suo
+*.ntvs*
+*.njsproj
+*.sln
+*.sw?
+
+# Environment variables (never commit real credentials)
+.env
+.env.*
+!.env.example
+*.env.local
+
+# Service-account & private key files
+*service-account*.json
+*credentials*.json
+*.pem
+*.key
+
+# SQLite database files (including WAL/SHM) and local data dir
+backend/data/
+*.sqlite
+*.sqlite3
+*.db
+*.sqlite-wal
+*.sqlite-shm
+*.db-wal
+*.db-shm
+
+# Coverage
+coverage
+.nyc_output
+
+# TypeScript build info
+*.tsbuildinfo

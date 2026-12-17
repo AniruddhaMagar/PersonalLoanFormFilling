@@ -3,7 +3,7 @@
 
 ## What This Is
 
-A conversion-focused, full-stack Personal Loan Lead Generation web application for **Dynamic Financial Services**, built from [PRD_Personal_Loan_Landing_Page.md](file:///c:/Users/aniruddha/OneDrive/Desktop/PersonalLoadnLP/PRD_Personal_Loan_Landing_Page.md). It presents the personal loan offering (₹50,000 to ₹50 Lakh, starting from 9.99% p.a., no collateral/guarantor), captures a low-friction enquiry with +91 mobile OTP verification and explicit consent, persists the lead reliably, and redirects to a dedicated Thank You URL for accurate ad-platform conversion tracking and immediate WhatsApp/phone follow-up.
+A conversion-focused, full-stack Personal Loan Lead Generation web application for **Dynamic Financial Services**, built from [PRD_Personal_Loan_Landing_Page.md](file:///c:/Users/aniruddha/OneDrive/Desktop/PersonalLoadnLP/PRD_Personal_Loan_Landing_Page.md). It presents the personal loan offering (₹50,000 to ₹50 Lakh, starting from 9.99% p.a., no collateral/guarantor), captures a low-friction enquiry with Cloudflare Turnstile bot protection and explicit consent, persists the lead reliably in the database, delivers it asynchronously to a private Google Spreadsheet, and redirects to a dedicated Thank You URL for accurate conversion attribution and WhatsApp follow-up.
 
 ## Core Value
 
@@ -12,9 +12,9 @@ Convert paid-ad visitors into verified, consented, non-duplicate personal loan l
 ## Architecture & Tech Stack
 
 - **Frontend:** React 18 + TypeScript + Vite + React Router (`/` landing page, `/thank-you` confirmation page, `/privacy-policy`, `/terms`)
-- **Backend:** Node.js + Express + TypeScript stateless REST API (`/api/v1/otp/send`, `/api/v1/otp/verify`, `/api/v1/leads`, `/api/v1/leads/confirmation`)
-- **Database:** PostgreSQL-compatible relational schema (`leads`, `otp_verifications`, `consent_records`, `lead_attribution`, `lead_status_history`) with local SQLite/in-memory or Postgres driver support for development and production
-- **Integrations (Adapter Pattern):** Provider-agnostic SMS/OTP adapter (mock/dev provider + DLT-ready interface) and asynchronous Lead Delivery adapter (webhook/CRM/email interface)
+- **Backend:** Node.js + Express + TypeScript stateless REST API (`/api/v1/health`, `/api/v1/leads`, `/api/v1/leads/confirmation`)
+- **Database:** SQLite (`node:sqlite`, PostgreSQL-ready relational schema: `leads`, `consent_records`, `lead_attribution`, `lead_status_history`, `lead_delivery_jobs`) — `verification_method = 'turnstile_captcha'` (SMS OTP removed)
+- **Integrations:** Cloudflare Turnstile (Managed mode + server-side Siteverify) and official Google Sheets API (`googleapis`) with persistent delivery jobs & exponential backoff retries
 - **Testing:** Vitest + React Testing Library (unit/component/API contract) and Playwright (end-to-end user journeys)
 
 ## Requirements
@@ -23,7 +23,7 @@ Convert paid-ad visitors into verified, consented, non-duplicate personal loan l
 
 - Hero section with approved headline, supporting copy, three promo points, and adjacent form on desktop (`FR-001`)
 - Loan benefits & promotional content with rate/disbursal disclaimers (`FR-002`)
-- Eligibility enquiry form with 6 required inputs: Full Name, +91 Mobile with OTP verification, Employment Type (Salaried / Self-employed large buttons), Net Monthly Income (₹), City, and explicit Consent checkbox (`FR-003`–`FR-010`)
+- Eligibility enquiry form with 6 required inputs: Full Name, +91 Indian Mobile (10 digits starting 6–9), Employment Type (Salaried / Self-employed large buttons), Net Monthly Income (₹), City, and explicit Consent checkbox (`FR-003`–`FR-010`) + Cloudflare Turnstile bot protection (SMS OTP retired due to ongoing SMS costs)
 - "Check Now" CTA with loading state and duplicate-click protection (`FR-011`, Section 7.3)
 - Five-step "How It Works" section with lender-controlled approval/disbursal disclaimers (`FR-012`)
 - Personal Loan Eligibility Criteria table (7 rows) with informational disclaimer (`FR-013`)

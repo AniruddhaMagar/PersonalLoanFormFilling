@@ -37,9 +37,9 @@ describe("DeliveryService & Google Sheets Adapter", () => {
     delivery = new DeliveryService(db, sheets);
   });
 
-  afterEach(() => {
+  afterEach(async () => {
     delivery.stop();
-    db.close();
+    await db.close();
   });
 
   it("uses exactly 9 headers", async () => {
@@ -58,7 +58,7 @@ describe("DeliveryService & Google Sheets Adapter", () => {
   });
 
   it("delivers one row per unique lead with exact 9-column mapping", async () => {
-    const created = db.createLead({
+    const created = await db.createLead({
       fullName: "Anita Rao",
       mobile: "+919876543210",
       employmentType: "salaried",
@@ -92,7 +92,7 @@ describe("DeliveryService & Google Sheets Adapter", () => {
   });
 
   it("handles temporary failures and quota errors with retry and recovery", async () => {
-    const created = db.createLead({
+    const created = await db.createLead({
       fullName: "Vikram Patel",
       mobile: "+919876543212",
       employmentType: "self_employed",
@@ -107,7 +107,7 @@ describe("DeliveryService & Google Sheets Adapter", () => {
     await delivery.processDueJobs();
     expect(sheets.rows).toHaveLength(0);
 
-    const jobAfterFail = db.db
+    const jobAfterFail = db.sqliteDb!
       .prepare("SELECT * FROM lead_delivery_jobs WHERE lead_id = ?")
       .get(created.leadId) as { delivery_status: string; attempts: number; last_error: string };
     expect(jobAfterFail.delivery_status).toBe("failed");
@@ -116,7 +116,7 @@ describe("DeliveryService & Google Sheets Adapter", () => {
 
     // Simulate restart + retryFailedJobs recovery
     sheets.failAfterCalls = null;
-    const resetCount = delivery.retryFailedJobs();
+    const resetCount = await delivery.retryFailedJobs();
     expect(resetCount).toBe(1);
 
     await delivery.processDueJobs();
@@ -125,7 +125,7 @@ describe("DeliveryService & Google Sheets Adapter", () => {
   });
 
   it("recovers stuck processing jobs after backend restart", async () => {
-    const created = db.createLead({
+    const created = await db.createLead({
       fullName: "Meera Nair",
       mobile: "+919876543213",
       employmentType: "salaried",
@@ -136,7 +136,7 @@ describe("DeliveryService & Google Sheets Adapter", () => {
     });
 
     // Simulate crash mid-processing
-    db.markJobProcessing(created.leadId);
+    await db.markJobProcessing(created.leadId);
 
     const processed = await delivery.processDueJobs();
     expect(processed).toBe(1);
@@ -348,7 +348,7 @@ describe("DeliveryService & Google Sheets Adapter", () => {
   // ------------------------------------------------------------------
 
   it("does not insert a duplicate row when the same lead is delivered again", async () => {
-    const created = db.createLead({
+    const created = await db.createLead({
       fullName: "Ravi Mehta",
       mobile: "+919876543214",
       employmentType: "salaried",
@@ -370,7 +370,7 @@ describe("DeliveryService & Google Sheets Adapter", () => {
   });
 
   it("does not duplicate when the sheet write succeeded but the DB success record was not written", async () => {
-    const created = db.createLead({
+    const created = await db.createLead({
       fullName: "Sneha Iyer",
       mobile: "+919876543215",
       employmentType: "self_employed",
@@ -402,7 +402,7 @@ describe("DeliveryService & Google Sheets Adapter", () => {
     });
 
     // Put the delivery job into failed state with a due next_attempt_at.
-    db.db
+    db.sqliteDb!
       .prepare(
         `UPDATE lead_delivery_jobs
          SET delivery_status = 'failed', next_attempt_at = datetime('now'), updated_at = datetime('now')
@@ -411,14 +411,14 @@ describe("DeliveryService & Google Sheets Adapter", () => {
       .run(created.leadId);
 
     // Retry resets failed → pending with immediate next attempt.
-    const resetCount = delivery2.retryFailedJobs();
+    const resetCount = await delivery2.retryFailedJobs();
     expect(resetCount).toBe(1);
 
     const second = await delivery2.processDueJobs();
     expect(second).toBe(1);
     expect(sheets2.rows).toHaveLength(1); // no duplicate append
 
-    const job2 = db.db
+    const job2 = db.sqliteDb!
       .prepare("SELECT * FROM lead_delivery_jobs WHERE lead_id = ?")
       .get(created.leadId) as { delivery_status: string };
     expect(job2.delivery_status).toBe("success");
@@ -427,7 +427,7 @@ describe("DeliveryService & Google Sheets Adapter", () => {
   });
 
   it("does not create duplicate rows when two workers process the same enquiry concurrently", async () => {
-    const created = db.createLead({
+    const created = await db.createLead({
       fullName: "Arjun Reddy",
       mobile: "+919876543216",
       employmentType: "salaried",
@@ -448,7 +448,7 @@ describe("DeliveryService & Google Sheets Adapter", () => {
   });
 
   it("delivers different enquiry IDs independently without treating them as duplicates", async () => {
-    const a = db.createLead({
+    const a = await db.createLead({
       fullName: "Fatima Ali",
       mobile: "+919876543217",
       employmentType: "salaried",
@@ -457,7 +457,7 @@ describe("DeliveryService & Google Sheets Adapter", () => {
       consentVersion: "v1.0",
       idempotencyKey: "diff-a",
     });
-    const b = db.createLead({
+    const b = await db.createLead({
       fullName: "Karan Joshi",
       mobile: "+919876543218",
       employmentType: "self_employed",
@@ -490,7 +490,7 @@ describe("DeliveryService & Google Sheets Adapter", () => {
       verificationMethod: "turnstile_captcha",
     });
 
-    const created = db.createLead({
+    const created = await db.createLead({
       fullName: "Aniruddha Magar",
       mobile: "+918208331164",
       employmentType: "salaried",
@@ -505,7 +505,7 @@ describe("DeliveryService & Google Sheets Adapter", () => {
     expect(sheets.rows).toHaveLength(1);
     expect(sheets.rows[0].leadId).toBe("PL-EXISTING123");
 
-    const job = db.db
+    const job = db.sqliteDb!
       .prepare("SELECT delivery_status FROM lead_delivery_jobs WHERE lead_id = ?")
       .get(created.leadId) as { delivery_status: string };
     expect(job.delivery_status).toBe("success");

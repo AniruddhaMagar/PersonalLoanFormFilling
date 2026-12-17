@@ -17,6 +17,15 @@ const windows = new Map<string, WindowEntry>();
 // Defaults can be overridden via env.
 const DEFAULT_LIMIT = 60; // requests
 const DEFAULT_WINDOW_MS = 60 * 1000; // 1 minute
+const MAX_TRACKED_IPS = 10_000;
+
+function pruneExpiredWindows(now: number): void {
+  for (const [key, entry] of windows.entries()) {
+    if (now >= entry.resetAt) {
+      windows.delete(key);
+    }
+  }
+}
 
 function getLimit(): number {
   const n = parseInt(process.env.LEAD_RATE_LIMIT ?? String(DEFAULT_LIMIT), 10);
@@ -39,9 +48,18 @@ export function rateLimitHandler(): RequestHandler {
   return (req, res, next) => {
     const ip = req.ip ?? req.socket?.remoteAddress ?? "unknown";
     const now = Date.now();
+    if (windows.size > MAX_TRACKED_IPS) {
+      pruneExpiredWindows(now);
+      // If still over cap after evicting expired entries, evict oldest entry.
+      if (windows.size > MAX_TRACKED_IPS) {
+        const oldestKey = windows.keys().next().value;
+        if (oldestKey !== undefined) windows.delete(oldestKey);
+      }
+    }
     const entry = windows.get(ip);
 
     if (!entry || now >= entry.resetAt) {
+      if (entry) windows.delete(ip);
       windows.set(ip, { count: 1, resetAt: now + windowMs });
       res.set({
         "RateLimit-Limit": String(limit),

@@ -2,17 +2,19 @@
  * Cloudflare Turnstile field for the enquiry form.
  *
  * Renders the Turnstile widget (Managed mode) using VITE_TURNSTILE_SITE_KEY,
- * handles successful token generation, expiry, errors and timeouts, and
- * supports resetting the widget. The secret key is never touched here —
- * verification happens exclusively on the backend.
- *
- * The widget is rendered inside a plain container so it inherits the form's
- * existing spacing and requires no visual redesign.
+ * handles script load failures with a retry path, handles token generation,
+ * expiry, errors and timeouts, and supports resetting the widget.
  */
 
 import { useEffect, useRef, useState, type FC } from "react";
 
-export type TurnstileStatus = "idle" | "ready" | "success" | "expired" | "error";
+export type TurnstileStatus =
+  | "idle"
+  | "ready"
+  | "success"
+  | "expired"
+  | "error"
+  | "script_error";
 
 interface TurnstileApi {
   render: (
@@ -49,6 +51,8 @@ interface TurnstileFieldProps {
   onError?: (message: string) => void;
 }
 
+const SCRIPT_SRC = "https://challenges.cloudflare.com/turnstile/v0/api.js";
+
 export const TurnstileField: FC<TurnstileFieldProps> = ({
   siteKey: propSiteKey,
   resetSignal = 0,
@@ -65,39 +69,68 @@ export const TurnstileField: FC<TurnstileFieldProps> = ({
 
   const [status, setStatus] = useState<TurnstileStatus>("idle");
   const [error, setError] = useState<string | null>(null);
+  const [scriptRetryCount, setScriptRetryCount] = useState(0);
 
-  // Load the Turnstile API script once.
+  // Load the Turnstile API script with real load/error listeners and retry support.
   useEffect(() => {
     if (!siteKey) {
       setStatus("error");
       setError("Verification is not configured.");
-      return;
+      return undefined;
     }
     if (window.turnstile) {
       setStatus("ready");
-      return;
+      return undefined;
     }
 
-    const existing = document.querySelector<HTMLScriptElement>(
-      'script[src^="https://challenges.cloudflare.com/turnstile/v0/api.js"]'
+    let script = document.querySelector<HTMLScriptElement>(
+      `script[src^="${SCRIPT_SRC}"]`
     );
-    window.turnstileOnload = () => {
-      setStatus("ready");
-    };
 
-    if (!existing) {
-      const script = document.createElement("script");
+    // If retrying after a failed load, replace the failed script element.
+    if (scriptRetryCount > 0 && script) {
+      script.remove();
+      script = null;
+    }
+
+    if (!script) {
+      script = document.createElement("script");
       script.src =
-        "https://challenges.cloudflare.com/turnstile/v0/api.js?onload=turnstileOnload";
+        scriptRetryCount > 0
+          ? `${SCRIPT_SRC}?retry=${scriptRetryCount}`
+          : SCRIPT_SRC;
       script.async = true;
       script.defer = true;
       document.head.appendChild(script);
     }
 
-    return () => {
-      delete window.turnstileOnload;
+    const handleLoad = () => {
+      if (window.turnstile) {
+        setError(null);
+        setStatus("ready");
+      } else {
+        const msg = "Verification widget failed to initialize. Please retry.";
+        setStatus("script_error");
+        setError(msg);
+        onErrorRef.current?.(msg);
+      }
     };
-  }, [siteKey]);
+
+    const handleError = () => {
+      const msg = "Couldn't load verification widget. Please retry.";
+      setStatus("script_error");
+      setError(msg);
+      onErrorRef.current?.(msg);
+    };
+
+    script.addEventListener("load", handleLoad);
+    script.addEventListener("error", handleError);
+
+    return () => {
+      script?.removeEventListener("load", handleLoad);
+      script?.removeEventListener("error", handleError);
+    };
+  }, [siteKey, scriptRetryCount]);
 
   // Render Managed-mode widget into the container when ready.
   useEffect(() => {
@@ -168,9 +201,27 @@ export const TurnstileField: FC<TurnstileFieldProps> = ({
     }
   }, [resetSignal]);
 
+  const handleRetryScript = () => {
+    setError(null);
+    setStatus("idle");
+    setScriptRetryCount((n) => n + 1);
+  };
+
   return (
     <div className="space-y-1.5">
       <div ref={widgetRef} className="min-h-[65px]" />
+      {status === "script_error" && error && (
+        <div role="alert" aria-live="polite" className="flex items-center justify-between gap-2 text-xs text-red-600">
+          <span>{error}</span>
+          <button
+            type="button"
+            onClick={handleRetryScript}
+            className="font-semibold text-brand-navy underline underline-offset-2 hover:text-brand-primary shrink-0"
+          >
+            Retry
+          </button>
+        </div>
+      )}
       {(status === "expired" || status === "error") && error && (
         <p role="alert" aria-live="polite" className="text-xs text-red-600">
           {error}

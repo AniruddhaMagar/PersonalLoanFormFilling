@@ -88,7 +88,7 @@ export function createLeadsRouter({
     }
 
     // 2. Idempotent replay check before consuming Turnstile token.
-    const existingByKey = db.findLeadByIdempotencyKey(idempotencyKey.trim());
+    const existingByKey = await db.findLeadByIdempotencyKey(idempotencyKey.trim());
     if (existingByKey) {
       return send(res, 200, {
         leadId: existingByKey.lead_id,
@@ -120,7 +120,7 @@ export function createLeadsRouter({
     }
 
     // 4. Duplicate-submission protection: reject duplicate for same mobile.
-    const existingByMobile = db.findLeadByMobile(normalizedMobile);
+    const existingByMobile = await db.findLeadByMobile(normalizedMobile);
     if (existingByMobile) {
       return send(res, 409, {
         error: "duplicate_lead",
@@ -131,7 +131,7 @@ export function createLeadsRouter({
     // 5. Persist to database (transactional).
     let result;
     try {
-      result = db.createLead({
+      result = await db.createLead({
         fullName: input.fullName,
         mobile: normalizedMobile,
         employmentType: input.employmentType,
@@ -150,7 +150,8 @@ export function createLeadsRouter({
       });
     } catch (err) {
       const message = err instanceof Error ? err.message : "Database error";
-      if (message.includes("UNIQUE constraint failed")) {
+      const pgCode = (err as { code?: string } | null)?.code;
+      if (message.includes("UNIQUE constraint failed") || pgCode === "23505") {
         return send(res, 200, {
           leadId: null,
           confirmationToken: null,
@@ -179,38 +180,42 @@ export function createLeadsRouter({
   // GET /api/v1/leads/confirmation
   // ------------------------------------------------------------------
 
-  router.get("/confirmation", (req: Request, res: Response) => {
-    const token = req.headers["x-confirmation-token"] as string | undefined;
-    if (!token || !token.trim()) {
-      return send(res, 401, {
-        error: "invalid_or_expired_token",
-        message: "Confirmation token is required.",
+  router.get("/confirmation", async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const token = req.headers["x-confirmation-token"] as string | undefined;
+      if (!token || !token.trim()) {
+        return send(res, 401, {
+          error: "invalid_or_expired_token",
+          message: "Confirmation token is required.",
+        });
+      }
+
+      const tokenHash = createHash("sha256").update(token.trim()).digest("hex");
+      const lead = await db.findLeadByConfirmationTokenHash(tokenHash);
+      if (!lead) {
+        return send(res, 401, {
+          error: "invalid_or_expired_token",
+          message: "Invalid or expired confirmation token.",
+        });
+      }
+
+      const ageMs = Date.now() - Date.parse(lead.submission_timestamp);
+      if (!Number.isFinite(ageMs) || ageMs > CONFIRMATION_TOKEN_MAX_AGE_MS) {
+        return send(res, 401, {
+          error: "invalid_or_expired_token",
+          message: "Confirmation token has expired.",
+        });
+      }
+
+      await db.markConfirmationViewed(tokenHash);
+
+      return send(res, 200, {
+        firstName: deriveFirstName(lead.full_name),
+        transactionId: lead.lead_id,
       });
+    } catch (err) {
+      return next(err);
     }
-
-    const tokenHash = createHash("sha256").update(token.trim()).digest("hex");
-    const lead = db.findLeadByConfirmationTokenHash(tokenHash);
-    if (!lead) {
-      return send(res, 401, {
-        error: "invalid_or_expired_token",
-        message: "Invalid or expired confirmation token.",
-      });
-    }
-
-    const ageMs = Date.now() - Date.parse(lead.submission_timestamp);
-    if (!Number.isFinite(ageMs) || ageMs > CONFIRMATION_TOKEN_MAX_AGE_MS) {
-      return send(res, 401, {
-        error: "invalid_or_expired_token",
-        message: "Confirmation token has expired.",
-      });
-    }
-
-    db.markConfirmationViewed(tokenHash);
-
-    return send(res, 200, {
-      firstName: deriveFirstName(lead.full_name),
-      transactionId: lead.lead_id,
-    });
   });
 
   return router;

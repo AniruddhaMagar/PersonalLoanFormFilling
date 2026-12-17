@@ -59,7 +59,7 @@ This guide covers setting up **Cloudflare Turnstile (Free / Managed mode)** and 
 |---|---|---|---|
 | `NODE_ENV` | Backend | Yes | `development`, `test`, or `production` |
 | `PORT` | Backend | Yes | HTTP port (default `4000`) |
-| `DATABASE_URL` | Backend | Yes | SQLite file path (e.g. `file:./data/leads.sqlite`) |
+| `DATABASE_URL` | Backend | Yes | Local dev: `file:./data/leads.sqlite`; Production (Render): `postgresql://USER:PASSWORD@HOST:5432/DATABASE?sslmode=require` |
 | `FRONTEND_ORIGIN` | Backend | Yes | Allowed CORS origin (e.g. `https://...`) |
 | `TURNSTILE_SECRET_KEY` | Backend only | Yes | Cloudflare Siteverify secret (never test key in prod) |
 | `TOKEN_SECRET` | Backend only | Yes | 32+ char secret for token signing |

@@ -60,4 +60,30 @@ describe("TurnstileService", () => {
     expect(res.success).toBe(false);
     expect(res.reason).toBe("cloudflare_unavailable");
   });
+
+  it("blocks concurrent in-flight verification of the same real token", async () => {
+    mockFetch.mockImplementation(
+      () =>
+        new Promise((resolve) =>
+          setTimeout(() => resolve({ json: async () => ({ success: true }) }), 30)
+        )
+    );
+    const svc = new TurnstileService({ secretKey: "real-secret" });
+    const [a, b] = await Promise.all([
+      svc.verify("concurrent-token-1"),
+      svc.verify("concurrent-token-1"),
+    ]);
+    expect([a.success, b.success].filter(Boolean)).toHaveLength(1);
+  });
+
+  it("allows repeated Cloudflare dummy token only in non-production test secret mode", async () => {
+    mockFetch.mockResolvedValue({ json: async () => ({ success: true }) });
+    const svc = new TurnstileService({
+      secretKey: "1x0000000000000000000000000000000AA",
+    });
+    const r1 = await svc.verify("XXXX.DUMMY.TOKEN.XXXX");
+    const r2 = await svc.verify("XXXX.DUMMY.TOKEN.XXXX");
+    expect(r1.success).toBe(true);
+    expect(r2.success).toBe(true);
+  });
 });

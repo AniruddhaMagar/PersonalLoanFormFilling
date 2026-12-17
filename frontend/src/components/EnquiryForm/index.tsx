@@ -1,4 +1,4 @@
-import { type FC, useEffect, useState } from "react";
+import { type FC, useEffect, useRef, useState } from "react";
 import { FormProvider, useForm } from "react-hook-form";
 import { AlertCircle, ArrowRight, Loader2, Lock, ShieldCheck } from "lucide-react";
 import { clientConfig } from "@/shared/config";
@@ -40,6 +40,7 @@ export const EnquiryForm: FC<EnquiryFormProps> = ({ onSubmitSuccess }) => {
   const [isOffline, setIsOffline] = useState(
     typeof navigator !== "undefined" ? !navigator.onLine : false
   );
+  const idempotencyRef = useRef<{ signature: string; key: string } | null>(null);
 
   useEffect(() => {
     const handleOnline = () => setIsOffline(false);
@@ -87,7 +88,26 @@ export const EnquiryForm: FC<EnquiryFormProps> = ({ onSubmitSuccess }) => {
     setSubmitFailed(false);
     setSubmissionError(undefined);
 
-    const idempotencyKey = crypto.randomUUID();
+    const payloadSignature = JSON.stringify({
+      fullName: data.fullName,
+      mobile: data.mobile,
+      employmentType: data.employmentType,
+      netMonthlyIncome: data.netMonthlyIncome,
+      city: data.city,
+      consent: data.consent,
+    });
+
+    if (
+      !idempotencyRef.current ||
+      idempotencyRef.current.signature !== payloadSignature
+    ) {
+      idempotencyRef.current = {
+        signature: payloadSignature,
+        key: crypto.randomUUID(),
+      };
+    }
+
+    const idempotencyKey = idempotencyRef.current.key;
     const normalizedEmploymentType =
       data.employmentType === "self-employed" ? "self_employed" : "salaried";
 
@@ -125,8 +145,13 @@ export const EnquiryForm: FC<EnquiryFormProps> = ({ onSubmitSuccess }) => {
       }
 
       if (result.confirmationToken) {
-        sessionStorage.setItem("pl_confirmation_token", result.confirmationToken);
+        try {
+          sessionStorage.setItem("pl_confirmation_token", result.confirmationToken);
+        } catch {
+          // Best-effort storage: route state still carries the confirmation token.
+        }
       }
+      idempotencyRef.current = null;
       const firstName = data.fullName.trim().split(/\s+/)[0];
       onSubmitSuccess(firstName, result.confirmationToken ?? "");
     } catch {

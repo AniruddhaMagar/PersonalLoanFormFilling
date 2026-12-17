@@ -138,6 +138,33 @@ export function createApp(options: CreateAppOptions = {}): express.Application {
     res.status(404).json({ error: "not_found", message: "API endpoint not found." });
   });
 
+  // Terminal error handler: preserve parser/4xx status codes without leaking internals.
+  app.use(
+    (
+      err: Error & { status?: number; statusCode?: number; type?: string },
+      _req: express.Request,
+      res: express.Response,
+      _next: express.NextFunction
+    ) => {
+      const rawStatus = err.status ?? err.statusCode ?? 500;
+      const status = rawStatus >= 400 && rawStatus < 600 ? rawStatus : 500;
+      if (status < 500) {
+        const message =
+          err.type === "entity.parse.failed"
+            ? "Malformed JSON request body."
+            : err.type === "entity.too.large"
+              ? "Request payload is too large."
+              : "Invalid request.";
+        res.status(status).json({ error: "bad_request", message });
+        return;
+      }
+      res.status(500).json({
+        error: "internal_error",
+        message: "An unexpected error occurred. Please try again.",
+      });
+    }
+  );
+
   if (!options.sheetsAdapter && !options.turnstileService && !options.database) {
     _app = app;
   }
@@ -151,7 +178,7 @@ export function resetAppForTests(): void {
     _delivery = null;
   }
   if (_db) {
-    _db.close();
+    void _db.close();
     _db = null;
   }
   resetServerEnvForTests();

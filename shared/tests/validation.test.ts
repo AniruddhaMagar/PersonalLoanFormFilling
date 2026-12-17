@@ -28,6 +28,27 @@ describe("@pl/shared config & validation", () => {
     expect(formatIndianRupees(125000)).toBe("1,25,000");
     expect(formatIndianRupees(10000000)).toBe("1,00,00,000");
     expect(parseIndianRupees("1,25,000")).toBe(125000);
+    expect(parseIndianRupees("45000")).toBe(45000);
+    expect(parseIndianRupees("45,000")).toBe(45000);
+    expect(parseIndianRupees("-45000")).toBeNull();
+    expect(parseIndianRupees("+45000")).toBeNull();
+    expect(parseIndianRupees("45000.50")).toBeNull();
+    expect(parseIndianRupees("45000abc")).toBeNull();
+  });
+
+  it("accepts Unicode combining marks in fullName and city (Devanagari)", () => {
+    const ok = leadSubmissionSchema.safeParse({
+      fullName: "अनिता राव",
+      mobile: "+919876543210",
+      employmentType: "salaried",
+      netMonthlyIncome: "45,000",
+      city: "पुणे",
+      consent: true,
+      consentVersion: "v1.0",
+      turnstileToken: "token-123",
+      idempotencyKey: "11111111-1111-4111-8111-111111111111",
+    });
+    expect(ok.success).toBe(true);
   });
 
   it("validates composite leadSubmissionSchema", () => {

@@ -20,7 +20,7 @@ import { z } from "zod";
 // Full name
 // ---------------------------------------------------------------------------
 
-const NAME_RE = /^[\p{L}\s'.-]+$/u;
+const NAME_RE = /^[\p{L}\p{M}\s'.-]+$/u;
 
 export const fullNameSchema = z
   .string()
@@ -107,11 +107,14 @@ export function formatIndianRupees(value: number): string {
  * Parse an Indian-digit-grouped string into integer rupees.
  * e.g. "1,25,000" -> 125000 ; "50000" -> 50000 ; invalid -> null
  */
+const STRICT_INT_RE = /^\d+(?:,\d+)*$/;
+
 export function parseIndianRupees(value: string): number | null {
-  const digits = String(value).replace(/[^0-9]/g, "");
-  if (!digits) return null;
-  const n = parseInt(digits, 10);
-  return Number.isFinite(n) ? n : null;
+  const trimmed = String(value).trim();
+  if (!STRICT_INT_RE.test(trimmed)) return null;
+  const digits = trimmed.replace(/,/g, "");
+  const n = Number(digits);
+  return Number.isSafeInteger(n) ? n : null;
 }
 
 export const netMonthlyIncomeSchema = z
@@ -127,7 +130,7 @@ export const netMonthlyIncomeSchema = z
 // City
 // ---------------------------------------------------------------------------
 
-const CITY_RE = /^[\p{L}\s.-]+$/u;
+const CITY_RE = /^[\p{L}\p{M}\s.-]+$/u;
 
 export const citySchema = z
   .string()

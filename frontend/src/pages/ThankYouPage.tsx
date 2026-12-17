@@ -1,4 +1,4 @@
-import { useEffect, useState, type FC } from "react";
+import { useCallback, useEffect, useState, type FC } from "react";
 import { ArrowLeft, Check, FileText } from "lucide-react";
 import { Link, useLocation } from "react-router-dom";
 import { Header } from "@/components/Header";
@@ -18,44 +18,57 @@ export const ThankYouPage: FC = () => {
   const [transactionId, setTransactionId] = useState<string>("");
   const [loading, setLoading] = useState(true);
   const [invalid, setInvalid] = useState(false);
+  const [lookupError, setLookupError] = useState(false);
 
-  // Route-state firstName (set before redirect) is not used; the confirmation
-  // token lives in sessionStorage and is looked up server-side so no PII or
-  // secrets travel in the URL.
+  // Prefer route-state token from the current history entry; fall back to
+  // sessionStorage (guarded) so browser refreshes continue to work.
+  let storedToken: string | null = null;
+  try {
+    storedToken = sessionStorage.getItem("pl_confirmation_token");
+  } catch {
+    storedToken = null;
+  }
   const confirmationToken =
-    sessionStorage.getItem("pl_confirmation_token") ??
-    (location.state as { confirmationToken?: string } | undefined)?.confirmationToken;
+    (location.state as { confirmationToken?: string } | undefined)?.confirmationToken ??
+    storedToken;
 
-  useEffect(() => {
+  const fetchConfirmation = useCallback(async () => {
     if (!confirmationToken) {
       setInvalid(true);
+      setLookupError(false);
       setLoading(false);
       return;
     }
 
-    const fetchConfirmation = async () => {
-      try {
-        const response = await fetch(`${API_BASE}/api/v1/leads/confirmation`, {
-          headers: {
-            "X-Confirmation-Token": confirmationToken,
-          },
-        });
-        if (response.ok) {
-          const data: ConfirmationData = await response.json();
-          setFirstName(data.firstName);
-          setTransactionId(data.transactionId);
-        } else {
-          setInvalid(true);
-        }
-      } catch {
-        setInvalid(true);
-      } finally {
-        setLoading(false);
-      }
-    };
+    setLoading(true);
+    setLookupError(false);
+    setInvalid(false);
 
-    void fetchConfirmation();
+    try {
+      const response = await fetch(`${API_BASE}/api/v1/leads/confirmation`, {
+        headers: {
+          "X-Confirmation-Token": confirmationToken,
+        },
+      });
+      if (response.ok) {
+        const data: ConfirmationData = await response.json();
+        setFirstName(data.firstName);
+        setTransactionId(data.transactionId);
+      } else if (response.status >= 500 || response.status === 429) {
+        setLookupError(true);
+      } else {
+        setInvalid(true);
+      }
+    } catch {
+      setLookupError(true);
+    } finally {
+      setLoading(false);
+    }
   }, [confirmationToken]);
+
+  useEffect(() => {
+    void fetchConfirmation();
+  }, [fetchConfirmation]);
 
   const hasConfirmedEnquiry = Boolean(firstName);
 
@@ -73,6 +86,28 @@ export const ThankYouPage: FC = () => {
               <h1 className="text-2xl sm:text-3xl font-extrabold text-brand-navy tracking-tight">
                 Confirming your enquiry…
               </h1>
+            </div>
+          </div>
+        ) : lookupError ? (
+          <div className="w-full max-w-md space-y-6 text-center">
+            <div className="rounded-2xl border border-slate-200/90 bg-white px-6 py-8 sm:px-8 sm:py-10 shadow-card-lg space-y-4">
+              <p className="text-[11px] font-semibold tracking-[0.14em] uppercase text-brand-navy">
+                PERSONAL LOAN ENQUIRY
+              </p>
+              <h1 className="text-2xl sm:text-3xl font-extrabold text-brand-navy tracking-tight">
+                Unable to load confirmation
+              </h1>
+              <p className="text-sm text-slate-600 leading-relaxed">
+                We couldn&rsquo;t verify your confirmation right now due to a
+                temporary connection issue. Please try again.
+              </p>
+              <button
+                type="button"
+                onClick={() => void fetchConfirmation()}
+                className="inline-flex items-center justify-center rounded-xl bg-brand-primary hover:bg-brand-primaryHover px-5 py-2.5 text-sm font-semibold text-brand-navy transition-colors"
+              >
+                Try again
+              </button>
             </div>
           </div>
         ) : invalid ? (

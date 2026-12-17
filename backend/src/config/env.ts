@@ -10,11 +10,17 @@
 import { config as dotenvConfig } from "dotenv";
 import { z } from "zod";
 import { createClientConfig, type ClientConfig } from "@pl/shared";
+import { isPostgresUrl } from "../services/database";
 
 dotenvConfig();
 
-// Cloudflare's official dummy secret key for automated tests only — never allowed in production.
+// Cloudflare's official dummy secret keys for automated tests only — never allowed in production.
 const CLOUDFLARE_TEST_SECRET_KEY = "1x0000000000000000000000000000000AA";
+const CLOUDFLARE_TEST_SECRET_KEYS = new Set([
+  CLOUDFLARE_TEST_SECRET_KEY,
+  "2x0000000000000000000000000000000AA",
+  "3x0000000000000000000000000000000AA",
+]);
 
 const envSchema = z.object({
   NODE_ENV: z.enum(["development", "test", "production"]).default("development"),
@@ -64,6 +70,12 @@ export function getServerEnv(): ServerEnv {
   const data = parsed.data;
   const isProd = data.NODE_ENV === "production";
 
+  if (isProd && !isPostgresUrl(data.DATABASE_URL)) {
+    throw new Error(
+      "DATABASE_URL must be a PostgreSQL connection string (postgresql://...) in production."
+    );
+  }
+
   const turnstileSecret =
     data.TURNSTILE_SECRET_KEY ??
     (isProd ? "" : CLOUDFLARE_TEST_SECRET_KEY);
@@ -71,7 +83,7 @@ export function getServerEnv(): ServerEnv {
   if (!turnstileSecret) {
     throw new Error("TURNSTILE_SECRET_KEY is required in production.");
   }
-  if (isProd && turnstileSecret === CLOUDFLARE_TEST_SECRET_KEY) {
+  if (isProd && CLOUDFLARE_TEST_SECRET_KEYS.has(turnstileSecret)) {
     throw new Error("Cloudflare testing secret key cannot be used in production.");
   }
 

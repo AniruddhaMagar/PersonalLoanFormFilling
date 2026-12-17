@@ -21,9 +21,9 @@ describe("Leads REST API (/api/v1/leads)", () => {
     turnstile = new TurnstileService({ secretKey: "test-secret" });
   });
 
-  afterEach(() => {
+  afterEach(async () => {
     resetAppForTests();
-    db.close();
+    await db.close();
   });
 
   const validBody = {
@@ -144,6 +144,7 @@ describe("Leads REST API (/api/v1/leads)", () => {
 
   it("fails fast in NODE_ENV=production when Google Sheets credentials are missing", () => {
     vi.stubEnv("NODE_ENV", "production");
+    vi.stubEnv("DATABASE_URL", "postgresql://user:pass@localhost:5432/loans");
     vi.stubEnv("TURNSTILE_SECRET_KEY", "0x4AAAAAAA-live-secret");
     vi.stubEnv("TOKEN_SECRET", "a-very-long-production-token-secret-32chars");
     vi.stubEnv("GOOGLE_SHEETS_SPREADSHEET_ID", "");
@@ -157,5 +158,49 @@ describe("Leads REST API (/api/v1/leads)", () => {
 
     vi.unstubAllEnvs();
     resetAppForTests();
+  });
+
+  it("fails fast in NODE_ENV=production when DATABASE_URL is not PostgreSQL", () => {
+    vi.stubEnv("NODE_ENV", "production");
+    vi.stubEnv("DATABASE_URL", "file:./data/leads.sqlite");
+    vi.stubEnv("TURNSTILE_SECRET_KEY", "0x4AAAAAAA-live-secret");
+    vi.stubEnv("TOKEN_SECRET", "a-very-long-production-token-secret-32chars");
+    resetAppForTests();
+
+    expect(() => createApp({ database: db, turnstileService: turnstile })).toThrow(
+      /DATABASE_URL must be a PostgreSQL connection string/
+    );
+
+    vi.unstubAllEnvs();
+    resetAppForTests();
+  });
+
+  it("returns clean 400 JSON on malformed JSON body without leaking internals", async () => {
+    const app = createApp({ database: db, sheetsAdapter: sheets, turnstileService: turnstile });
+    const res = await request(app)
+      .post("/api/v1/leads")
+      .set("Content-Type", "application/json")
+      .send("{bad json");
+    expect(res.status).toBe(400);
+    expect(res.body.error).toBe("bad_request");
+    expect(JSON.stringify(res.body)).not.toContain("SyntaxError");
+  });
+
+  it("rejects always-fail and already-redeemed Cloudflare test secrets in production", () => {
+    for (const secret of [
+      "2x0000000000000000000000000000000AA",
+      "3x0000000000000000000000000000000AA",
+    ]) {
+      vi.stubEnv("NODE_ENV", "production");
+      vi.stubEnv("DATABASE_URL", "postgresql://user:pass@localhost:5432/loans");
+      vi.stubEnv("TURNSTILE_SECRET_KEY", secret);
+      vi.stubEnv("TOKEN_SECRET", "a-very-long-production-token-secret-32chars");
+      resetAppForTests();
+      expect(() => createApp({ database: db, turnstileService: turnstile })).toThrow(
+        /Cloudflare testing secret key cannot be used in production/
+      );
+      vi.unstubAllEnvs();
+      resetAppForTests();
+    }
   });
 });

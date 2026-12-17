@@ -2,10 +2,9 @@
  * Idempotency protection middleware.
  *
  * Clients send an Idempotency-Key header (UUID). The first request with a
- * given key is processed; replayed requests with the same key receive the
- * cached original response (status + body). Keys expire after 24 hours.
- *
- * This protects against duplicate submissions from retries / double clicks.
+ * given key is processed; concurrent in-flight requests with the same key
+ * wait for and reuse the first request's stored result; subsequent replays
+ * receive the cached original response (status + body). Keys expire after 24h.
  */
 
 import type { RequestHandler } from "express";
@@ -17,6 +16,7 @@ interface CachedResponse {
 }
 
 const cache = new Map<string, CachedResponse>();
+const inFlight = new Map<string, Promise<CachedResponse>>();
 const TTL_MS = 24 * 60 * 60 * 1000; // 24 hours
 
 function prune(): void {
@@ -26,31 +26,71 @@ function prune(): void {
   }
 }
 
-setInterval(prune, 60 * 60 * 1000);
+setInterval(prune, 60 * 60 * 1000).unref();
 
 export function resetIdempotencyForTests(): void {
   cache.clear();
+  inFlight.clear();
 }
 
 export function idempotencyHandler(): RequestHandler {
   return (req, res, next) => {
-    const key = req.headers["idempotency-key"];
-    if (!key || typeof key !== "string" || !key.trim()) {
-      // No idempotency key: process normally (the route also validates).
+    const rawKey = req.headers["idempotency-key"];
+    if (!rawKey || typeof rawKey !== "string" || !rawKey.trim()) {
       return next();
     }
+    const key = rawKey.trim();
     prune();
-    const cached = cache.get(key.trim());
+
+    const cached = cache.get(key);
     if (cached) {
       return res.status(cached.status).json(cached.body);
     }
 
-    // Intercept the response to cache it once sent.
+    const pending = inFlight.get(key);
+    if (pending) {
+      void pending
+        .then((result) => {
+          if (!res.headersSent) {
+            res.status(result.status).json(result.body);
+          }
+        })
+        .catch(next);
+      return;
+    }
+
+    let resolveInFlight!: (value: CachedResponse) => void;
+    let rejectInFlight!: (err: unknown) => void;
+    const promise = new Promise<CachedResponse>((resolve, reject) => {
+      resolveInFlight = resolve;
+      rejectInFlight = reject;
+    });
+    inFlight.set(key, promise);
+
+    let settled = false;
     const originalJson = res.json.bind(res);
     res.json = ((body: unknown) => {
-      cache.set(key.trim(), { status: res.statusCode, body, createdAt: Date.now() });
+      const result: CachedResponse = {
+        status: res.statusCode,
+        body,
+        createdAt: Date.now(),
+      };
+      cache.set(key, result);
+      if (!settled) {
+        settled = true;
+        inFlight.delete(key);
+        resolveInFlight(result);
+      }
       return originalJson(body);
     }) as typeof res.json;
+
+    res.on("close", () => {
+      if (!settled) {
+        settled = true;
+        inFlight.delete(key);
+        rejectInFlight(new Error("Request closed before completing"));
+      }
+    });
 
     next();
   };

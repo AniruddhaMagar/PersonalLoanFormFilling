@@ -34,6 +34,7 @@ export class DeliveryService {
   private readonly db: Database;
   private readonly sheets: SheetsAdapter;
   private running = false;
+  private timer: NodeJS.Timeout | null = null;
   // Per-enquiry-ID serialization lock. Serializes all spreadsheet writes for
   // the same leadId so concurrent workers (or overlapping worker ticks) can
   // never append a duplicate row for the same enquiry.
@@ -47,15 +48,10 @@ export class DeliveryService {
   /** Process all due delivery jobs once. Returns the number processed. */
   async processDueJobs(): Promise<number> {
     // Recover any jobs left in 'processing' from an unexpected crash/restart.
-    this.db.recoverStuckProcessingJobs();
-    const jobs = this.db.getDuePendingJobs(50);
+    await this.db.recoverStuckProcessingJobs();
+    const jobs = await this.db.getDuePendingJobs(50);
     let processed = 0;
-    for (const job of jobs as Array<{
-      lead_id: string;
-      delivery_status: string;
-      attempts: number;
-      next_attempt_at: string | null;
-    }>) {
+    for (const job of jobs) {
       await this.processJob(job);
       processed += 1;
     }
@@ -63,7 +59,7 @@ export class DeliveryService {
   }
 
   /** Safely retry all failed jobs (resets them to pending with immediate next attempt). */
-  retryFailedJobs(): number {
+  async retryFailedJobs(): Promise<number> {
     return this.db.resetFailedJobs();
   }
 
@@ -103,7 +99,7 @@ export class DeliveryService {
     next_attempt_at: string | null;
   }): Promise<void> {
     const leadId = job.lead_id;
-    this.db.markJobProcessing(leadId);
+    await this.db.markJobProcessing(leadId);
 
     try {
       await this.runExclusive(leadId, async () => {
@@ -113,14 +109,14 @@ export class DeliveryService {
         // and do not append again.
         const alreadyDelivered = await this.sheets.enquiryIdExists(leadId);
         if (alreadyDelivered) {
-          this.db.recordDeliveryAttempt(leadId, "success", null, null);
+          await this.db.recordDeliveryAttempt(leadId, "success", null, null);
           return;
         }
 
-        const lead = this.db.getLead(leadId);
+        const lead = await this.db.getLead(leadId);
         if (!lead) {
           // Lead gone; mark job failed so it stops being retried.
-          this.db.recordDeliveryAttempt(
+          await this.db.recordDeliveryAttempt(
             leadId,
             "failed",
             "Lead not found",
@@ -134,7 +130,7 @@ export class DeliveryService {
         if (this.sheets.mobileExists) {
           const duplicateMobileInSheet = await this.sheets.mobileExists(lead.mobile);
           if (duplicateMobileInSheet) {
-            this.db.recordDeliveryAttempt(leadId, "success", null, null);
+            await this.db.recordDeliveryAttempt(leadId, "success", null, null);
             return;
           }
         }
@@ -154,30 +150,35 @@ export class DeliveryService {
         };
 
         await this.sheets.appendLeadRow(row);
-        this.db.recordDeliveryAttempt(leadId, "success", null, null);
+        await this.db.recordDeliveryAttempt(leadId, "success", null, null);
       });
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
       const nextAttempt = isoInSeconds(backoffSeconds(job.attempts + 1));
       if (job.attempts + 1 >= MAX_ATTEMPTS) {
-        this.db.recordDeliveryAttempt(leadId, "failed", message, null);
+        await this.db.recordDeliveryAttempt(leadId, "failed", message, null);
       } else {
-        this.db.recordDeliveryAttempt(leadId, "failed", message, nextAttempt);
+        await this.db.recordDeliveryAttempt(leadId, "failed", message, nextAttempt);
       }
     }
   }
 
   start(intervalMs = 30000): NodeJS.Timeout {
-    if (this.running) return null as unknown as NodeJS.Timeout;
+    if (this.running && this.timer) return this.timer;
     this.running = true;
-    return setInterval(() => {
+    this.timer = setInterval(() => {
       void this.processDueJobs().catch((err) => {
         console.error("delivery worker error:", err);
       });
     }, intervalMs);
+    return this.timer;
   }
 
   stop() {
     this.running = false;
+    if (this.timer) {
+      clearInterval(this.timer);
+      this.timer = null;
+    }
   }
 }

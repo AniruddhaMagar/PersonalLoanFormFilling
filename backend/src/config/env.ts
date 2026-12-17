@@ -10,7 +10,7 @@
 import { config as dotenvConfig } from "dotenv";
 import { z } from "zod";
 import { createClientConfig, type ClientConfig } from "@pl/shared";
-import { isPostgresUrl } from "../services/database";
+import { isPostgresUrl } from "../services/database.js";
 
 dotenvConfig();
 

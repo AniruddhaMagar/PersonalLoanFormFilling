@@ -22,4 +22,4 @@ export {
   // Composite lead submission
   leadSubmissionSchema,
   type LeadSubmissionInput,
-} from "./fields";
+} from "./fields.js";

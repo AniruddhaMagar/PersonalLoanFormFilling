@@ -6,8 +6,8 @@
  * on PORT, and starts the persistent delivery worker.
  */
 
-import { createApp, getDb, getDelivery, startDeliveryWorker } from "./app";
-import { getServerEnv, resetServerEnvForTests } from "./config/env";
+import { createApp, getDb, getDelivery, startDeliveryWorker } from "./app.js";
+import { getServerEnv, resetServerEnvForTests } from "./config/env.js";
 
 async function main() {
   const env = getServerEnv();

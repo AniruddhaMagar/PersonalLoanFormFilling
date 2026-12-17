@@ -141,7 +141,7 @@ export const citySchema = z
     message: "Please enter a valid city name.",
   });
 
-export { INDIAN_CITIES, filterIndianCities } from "./cities";
+export { INDIAN_CITIES, filterIndianCities } from "./cities.js";
 
 // ---------------------------------------------------------------------------
 // Consent

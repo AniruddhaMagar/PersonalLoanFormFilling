@@ -19,9 +19,9 @@ import {
   parseIndianRupees,
   type LeadSubmissionInput,
 } from "@pl/shared";
-import { TurnstileService } from "../services/turnstile";
-import { Database } from "../services/database";
-import { DeliveryService } from "../services/delivery";
+import { TurnstileService } from "../services/turnstile.js";
+import { Database } from "../services/database.js";
+import { DeliveryService } from "../services/delivery.js";
 
 const CONFIRMATION_TOKEN_MAX_AGE_MS = 24 * 60 * 60 * 1000; // 24 hours
 

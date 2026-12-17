@@ -4,4 +4,4 @@ export {
   DEFAULT_CLIENT_CONFIG,
   createClientConfig,
   buildWhatsAppUrl,
-} from "./clientConfig";
+} from "./clientConfig.js";

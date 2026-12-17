@@ -3,7 +3,7 @@
  * both the React frontend (Vite) and the Express backend (Node).
  */
 
-export * from "./validation/index";
-export * from "./config/index";
+export * from "./validation/index.js";
+export * from "./config/index.js";
 
 export const APP_SERVICE_NAME = "personal-loan-lead-gen";

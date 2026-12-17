@@ -12,8 +12,8 @@
  * is unavailable.
  */
 
-import { Database } from "./database";
-import { SheetsAdapter } from "./sheets";
+import { Database } from "./database.js";
+import { SheetsAdapter } from "./sheets.js";
 
 // Maximum delivery attempts before a job is left in 'failed' state.
 const MAX_ATTEMPTS = 10;

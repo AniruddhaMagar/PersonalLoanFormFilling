@@ -10,17 +10,17 @@ import express from "express";
 import helmet from "helmet";
 import cors from "cors";
 import { APP_SERVICE_NAME } from "@pl/shared";
-import { getServerEnv, resetServerEnvForTests } from "./config/env";
-import { rateLimitHandler, idempotencyHandler } from "./middleware";
-import { createLeadsRouter } from "./routes/leads";
-import { TurnstileService } from "./services/turnstile";
-import { Database } from "./services/database";
+import { getServerEnv, resetServerEnvForTests } from "./config/env.js";
+import { rateLimitHandler, idempotencyHandler } from "./middleware/index.js";
+import { createLeadsRouter } from "./routes/leads.js";
+import { TurnstileService } from "./services/turnstile.js";
+import { Database } from "./services/database.js";
 import {
   GoogleSheetsAdapter,
   MockSheetsAdapter,
   type SheetsAdapter,
-} from "./services/sheets";
-import { DeliveryService } from "./services/delivery";
+} from "./services/sheets.js";
+import { DeliveryService } from "./services/delivery.js";
 
 let _app: express.Application | null = null;
 let _db: Database | null = null;

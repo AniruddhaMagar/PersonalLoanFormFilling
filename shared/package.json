@@ -18,10 +18,10 @@
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },
   "dependencies": {
+    "typescript": "~5.8.0",
     "zod": "^3.24.2"
   },
   "devDependencies": {
-    "typescript": "~5.8.0",
     "vitest": "^2.1.4"
   }
 }

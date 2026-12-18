@@ -1,4 +1,3 @@
-import { Link } from "react-router-dom";
 import { MessageCircle } from "lucide-react";
 import { BrandLogo } from "@/components/BrandLogo";
 import { clientConfig } from "@/shared/config";
@@ -30,22 +29,22 @@ export const Footer = () => {
         <div className="border-t border-slate-200/90 pt-5 flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3 text-xs text-slate-500">
           <p>Loan enquiries do not constitute an offer or guarantee of approval.</p>
           <div className="flex items-center gap-5">
-            <Link
-              to={clientConfig.privacyPolicyUrl}
+            <a
+              href={clientConfig.privacyPolicyUrl}
               target="_blank"
               rel="noopener noreferrer"
               className="font-medium text-brand-navy underline underline-offset-2 hover:text-brand-primary transition-colors"
             >
               Privacy Policy
-            </Link>
-            <Link
-              to={clientConfig.termsUrl}
+            </a>
+            <a
+              href={clientConfig.termsUrl}
               target="_blank"
               rel="noopener noreferrer"
               className="font-medium text-brand-navy underline underline-offset-2 hover:text-brand-primary transition-colors"
             >
               Terms
-            </Link>
+            </a>
           </div>
         </div>
       </div>

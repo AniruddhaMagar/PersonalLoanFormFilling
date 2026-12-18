@@ -16,8 +16,8 @@ export const clientConfig = {
   workingHours: null,
 
   // --- Policy links ---
-  privacyPolicyUrl: "/privacy-policy",
-  termsUrl: "/terms",
+  privacyPolicyUrl: "https://dynamicfs.co.in/privacy-policy",
+  termsUrl: "https://dynamicfs.co.in/terms-and-conditions",
 
   // --- Consent (exact text per PRD FR-010 / AC-027) ---
   consentText:

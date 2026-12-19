@@ -30,6 +30,30 @@ function isoInSeconds(seconds: number): string {
   return new Date(Date.now() + seconds * 1000).toISOString();
 }
 
+const IST_OFFSET_MS = 330 * 60 * 1000;
+
+/**
+ * Format a UTC ISO timestamp in Indian Standard Time (Asia/Kolkata, UTC+05:30)
+ * for human-readable display in the client's Google Sheet.
+ */
+export function formatIstTimestamp(isoTimestamp: string): string {
+  const ms = Date.parse(isoTimestamp);
+  if (Number.isNaN(ms)) return isoTimestamp;
+
+  const ist = new Date(ms + IST_OFFSET_MS);
+  const pad = (n: number) => String(n).padStart(2, "0");
+  const year = ist.getUTCFullYear();
+  const month = pad(ist.getUTCMonth() + 1);
+  const day = pad(ist.getUTCDate());
+  const hours24 = ist.getUTCHours();
+  const period = hours24 >= 12 ? "PM" : "AM";
+  const hours12 = pad(hours24 % 12 || 12);
+  const minutes = pad(ist.getUTCMinutes());
+  const seconds = pad(ist.getUTCSeconds());
+
+  return `${year}-${month}-${day} ${hours12}:${minutes}:${seconds} ${period} IST`;
+}
+
 export class DeliveryService {
   private readonly db: Database;
   private readonly sheets: SheetsAdapter;
@@ -137,7 +161,7 @@ export class DeliveryService {
 
         const row = {
           leadId: lead.lead_id,
-          submissionDate: lead.submission_timestamp,
+          submissionDate: formatIstTimestamp(lead.submission_timestamp),
           fullName: lead.full_name,
           mobile: lead.mobile,
           employmentType: lead.employment_type,

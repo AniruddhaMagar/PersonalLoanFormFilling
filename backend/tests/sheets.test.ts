@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { Database } from "../src/services/database";
-import { DeliveryService } from "../src/services/delivery";
+import { DeliveryService, formatIstTimestamp } from "../src/services/delivery";
 import {
   MockSheetsAdapter,
   SHEET_HEADERS,
@@ -55,6 +55,15 @@ describe("DeliveryService & Google Sheets Adapter", () => {
       "Consent",
       "Enquiry Status",
     ]);
+  });
+
+  it("formats UTC timestamps into Indian Standard Time (IST) for Google Sheets", () => {
+    expect(formatIstTimestamp("2026-12-19T03:01:59.234Z")).toBe(
+      "2026-12-19 08:31:59 AM IST"
+    );
+    expect(formatIstTimestamp("2026-12-19T12:26:35.000Z")).toBe(
+      "2026-12-19 05:56:35 PM IST"
+    );
   });
 
   it("delivers one row per unique lead with exact 9-column mapping", async () => {
